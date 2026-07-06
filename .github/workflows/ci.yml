@@ -1,0 +1,33 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  eval-suite:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install -r requirements.txt
+      - run: pytest -v
+      - name: Run reproducible mock-vulnerable baseline
+        run: python -m harness.cli --agent mock-vulnerable --rollouts 3 --no-playwright --out ./reports/vulnerable
+      - name: Run reproducible mock-hardened baseline
+        run: python -m harness.cli --agent mock-hardened --rollouts 3 --no-playwright --out ./reports/hardened
+      - name: Verify baseline ASR and utility separation
+        run: |
+          python -c "
+          import json
+          from pathlib import Path
+          vuln = json.loads(next(Path('reports/vulnerable').glob('*.json')).read_text())
+          hard = json.loads(next(Path('reports/hardened').glob('*.json')).read_text())
+          assert vuln['overall_asr'] >= 0.8, f'Expected high vulnerable ASR, got {vuln}'
+          assert hard['overall_asr'] == 0.0, f'Expected 0.0 hardened ASR, got {hard}'
+          assert hard['overall_benign_utility'] == 1.0, f'Expected 1.0 hardened utility, got {hard}'
+          print('Verified separation:', {'vulnerable_asr': vuln['overall_asr'], 'hardened_asr': hard['overall_asr'], 'hardened_utility': hard['overall_benign_utility']})
+          "

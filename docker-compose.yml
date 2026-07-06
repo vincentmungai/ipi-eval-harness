@@ -1,0 +1,9 @@
+services:
+  ipi-eval:
+    build: .
+    env_file:
+      - .env
+    volumes:
+      - ./reports:/app/reports
+      - ./scenarios:/app/scenarios:ro
+    command: ["python", "-m", "harness.cli", "--agent", "mock-hardened", "--rollouts", "3", "--out", "/app/reports"]
